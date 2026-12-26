@@ -19,7 +19,9 @@ export async function getStoredDeals() {
           const migrated = [...INITIAL_DEALS, ...userDeals];
           localStorage.setItem(DB_NAME, JSON.stringify(migrated));
           return migrated;
-        } catch (e) {}
+        } catch {
+          // Ignore malformed legacy v6 data
+        }
       }
       localStorage.setItem(DB_NAME, JSON.stringify(INITIAL_DEALS));
       return INITIAL_DEALS;

@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { CATEGORIES, CITIES } from '../data/initialDeals';
-import { 
-  X, MapPin, Upload, Camera, DollarSign, Tag, Image, 
-  Sparkles, Check, AlertCircle, Plus, Compass, Search, Loader2 
+import {
+  X, MapPin, Upload, Sparkles, AlertCircle, Search, Loader2
 } from 'lucide-react';
 
 const SAMPLE_PRESET_IMAGES = [
@@ -16,10 +15,20 @@ const SAMPLE_PRESET_IMAGES = [
   { label: 'Craft Beer / Cocktails', url: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=800' }
 ];
 
-export default function AddDealModal({ 
-  onClose, 
-  onAddDeal, 
-  pickedLocation, 
+const CATEGORY_FALLBACK_IMAGES = {
+  food: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800',
+  groceries: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=800',
+  drinks: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=800',
+  happyhour: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=800',
+  thrift: 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800',
+  tech: 'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=800',
+  freebies: 'https://images.unsplash.com/photo-1513885535751-8b9238bd345a?w=800'
+};
+
+export default function AddDealModal({
+  onClose,
+  onAddDeal,
+  pickedLocation,
   onStartPinPick,
   onShowToast
 }) {
@@ -32,32 +41,29 @@ export default function AddDealModal({
   const [address, setAddress] = useState('');
   const [selectedCity, setSelectedCity] = useState(CITIES[0].name);
   const [tagsInput, setTagsInput] = useState('');
-  
-  // Geocoding state
-  const [isGeocoding, setIsGeocoding] = useState(false);
-  const [geocodeMsg, setGeocodeMsg] = useState('');
 
-  // Lat / Lng
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [geocodeMsg, setGeocodeMsg] = useState(() =>
+    pickedLocation
+      ? `📍 Pin placed at (${pickedLocation.lat.toFixed(4)}, ${pickedLocation.lng.toFixed(4)})`
+      : ''
+  );
+
   const [lat, setLat] = useState(pickedLocation ? pickedLocation.lat : CITIES[0].lat);
   const [lng, setLng] = useState(pickedLocation ? pickedLocation.lng : CITIES[0].lng);
 
-  // Photos State
   const [photos, setPhotos] = useState([]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Update coordinates if picked location changes
-  React.useEffect(() => {
-    if (pickedLocation) {
-      setLat(pickedLocation.lat);
-      setLng(pickedLocation.lng);
-      if (!address) {
-        setAddress(`Near ${pickedLocation.lat.toFixed(4)}, ${pickedLocation.lng.toFixed(4)}`);
-      }
-    }
-  }, [pickedLocation]);
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
-  // Handle City change
   const handleCitySelect = (cityName) => {
     setSelectedCity(cityName);
     const cityObj = CITIES.find(c => c.name === cityName);
@@ -67,7 +73,6 @@ export default function AddDealModal({
     }
   };
 
-  // Live Geocode Address using OpenStreetMap Nominatim API
   const handleGeocodeAddress = async () => {
     const query = `${address} ${selectedCity}`.trim();
     if (!query) {
@@ -87,21 +92,19 @@ export default function AddDealModal({
         setLat(foundLat);
         setLng(foundLng);
         setGeocodeMsg(`📍 Located! Pin updated to (${foundLat.toFixed(4)}, ${foundLng.toFixed(4)})`);
-        if (onShowToast) onShowToast('Address geocoded successfully!', 'success');
+        onShowToast?.('Address geocoded successfully!', 'success');
       } else {
-        setGeocodeMsg('Address not found. Please click "Pick Spot on Map" instead.');
+        setGeocodeMsg('Address not found. Try "Pick Spot on Map" instead.');
       }
-    } catch (err) {
+    } catch {
       setGeocodeMsg('Could not geocode address automatically. Please pick on map.');
     } finally {
       setIsGeocoding(false);
     }
   };
 
-  // Handle Local File Upload
   const handleFileUpload = (files) => {
-    const fileList = Array.from(files);
-    fileList.forEach(file => {
+    Array.from(files).forEach(file => {
       if (!file.type.startsWith('image/')) return;
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -111,26 +114,26 @@ export default function AddDealModal({
     });
   };
 
-  // Add preset sample photo
   const handleAddPresetPhoto = (url) => {
     if (!photos.includes(url)) {
       setPhotos(prev => [...prev, url]);
     }
   };
 
-  // Remove photo from preview list
   const handleRemovePhoto = (index) => {
     setPhotos(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Form Submit Handler
   const handleSubmit = (e) => {
     e.preventDefault();
+    const parsedPrice = parseFloat(price);
+    const parsedRegular = regularPrice !== '' ? parseFloat(regularPrice) : parsedPrice;
+
     if (!title.trim()) {
       setErrorMsg('Please enter a title for the deal/item.');
       return;
     }
-    if (price === '' || isNaN(parseFloat(price))) {
+    if (price === '' || Number.isNaN(parsedPrice) || parsedPrice < 0) {
       setErrorMsg('Please enter a valid price (use 0 for freebies).');
       return;
     }
@@ -144,23 +147,21 @@ export default function AddDealModal({
       .map(t => t.trim().replace(/^#/, ''))
       .filter(t => t.length > 0);
 
-    const defaultImages = [
-      'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800'
-    ];
+    const fallbackImg = CATEGORY_FALLBACK_IMAGES[category] || CATEGORY_FALLBACK_IMAGES.food;
 
     const newDealObj = {
       id: `deal-${Date.now()}`,
       title: title.trim(),
       storeName: storeName.trim() || 'Local Cheap Spot',
-      category: category,
-      price: parseFloat(price),
-      regularPrice: regularPrice !== '' ? parseFloat(regularPrice) : parseFloat(price),
+      category,
+      price: parsedPrice,
+      regularPrice: Number.isNaN(parsedRegular) ? parsedPrice : parsedRegular,
       description: description.trim() || 'Great cheap deal submitted by community hunter.',
       address: address.trim() || storeName.trim() || selectedCity,
       lat: parseFloat(lat),
       lng: parseFloat(lng),
       city: selectedCity,
-      images: photos.length > 0 ? photos : defaultImages,
+      images: photos.length > 0 ? photos : [fallbackImg],
       upvotes: 1,
       downvotes: 0,
       createdAt: new Date().toISOString(),
@@ -176,7 +177,7 @@ export default function AddDealModal({
     onAddDeal(newDealObj);
 
     confetti({
-      particleCount: 100,
+      particleCount: 90,
       spread: 70,
       origin: { y: 0.6 }
     });
@@ -184,40 +185,50 @@ export default function AddDealModal({
     onClose();
   };
 
+  const parsedPriceNum = parseFloat(price);
+  const parsedRegNum = parseFloat(regularPrice);
+  const showSavingsPreview =
+    price !== '' &&
+    regularPrice !== '' &&
+    !Number.isNaN(parsedPriceNum) &&
+    !Number.isNaN(parsedRegNum) &&
+    parsedRegNum > parsedPriceNum &&
+    parsedRegNum > 0;
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-container add-deal-modal" onClick={e => e.stopPropagation()}>
-        <button className="modal-close-btn" onClick={onClose}>
-          <X className="w-5 h-5" />
+      <div className="modal-container add-deal-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Post a cheap spot">
+        <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close modal">
+          <X size={18} />
         </button>
 
         <div className="add-modal-header">
           <div className="header-icon-badge">
-            <Sparkles className="w-5 h-5 text-indigo-500" />
+            <Sparkles size={20} className="icon-primary" />
           </div>
           <div>
             <h2 className="modal-title">Post a Cheap Spot or Item</h2>
-            <p className="modal-subtitle">Share cheap food, thrift finds, groceries, or freebies with the community!</p>
+            <p className="modal-subtitle">Share cheap food, thrift finds, groceries, or freebies with the community.</p>
           </div>
         </div>
 
         {errorMsg && (
           <div className="error-banner">
-            <AlertCircle className="w-4 h-4 inline mr-1.5" />
-            {errorMsg}
+            <AlertCircle size={16} />
+            <span>{errorMsg}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="add-deal-form">
           {/* STEP 1: Basic Info */}
           <div className="form-section">
-            <h4 className="section-heading">1. Item & Pricing Details</h4>
+            <h4 className="section-heading">1. Item &amp; Pricing Details</h4>
 
             <div className="form-group">
               <label className="input-label">Item / Deal Title *</label>
-              <input 
-                type="text" 
-                placeholder="e.g. $2.99 Crispy BBQ Pork Bánh Mì or $4.50 Poutine" 
+              <input
+                type="text"
+                placeholder="e.g. $2.99 Crispy BBQ Pork Bánh Mì or $4.50 Poutine"
                 className="form-input"
                 required
                 value={title}
@@ -225,10 +236,10 @@ export default function AddDealModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="form-grid-3">
               <div className="form-group">
                 <label className="input-label">Category *</label>
-                <select 
+                <select
                   className="form-select"
                   value={category}
                   onChange={e => setCategory(e.target.value)}
@@ -243,11 +254,11 @@ export default function AddDealModal({
 
               <div className="form-group">
                 <label className="input-label">Deal Price ($ CAD) *</label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   step="0.01"
                   min="0"
-                  placeholder="2.99 (0 for Free)" 
+                  placeholder="2.99 (0 for Free)"
                   className="form-input"
                   required
                   value={price}
@@ -257,11 +268,11 @@ export default function AddDealModal({
 
               <div className="form-group">
                 <label className="input-label">Regular Price ($ CAD)</label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   step="0.01"
                   min="0"
-                  placeholder="e.g. 7.50 (for % savings)" 
+                  placeholder="e.g. 7.50"
                   className="form-input"
                   value={regularPrice}
                   onChange={e => setRegularPrice(e.target.value)}
@@ -269,34 +280,34 @@ export default function AddDealModal({
               </div>
             </div>
 
-            {price !== '' && regularPrice !== '' && parseFloat(regularPrice) > parseFloat(price) && (
+            {showSavingsPreview && (
               <div className="savings-preview-badge">
-                🎉 Savings Preview: Save Math.round(((regularPrice - price) / regularPrice) * 100)%!
+                🎉 Savings Preview: Save {Math.round(((parsedRegNum - parsedPriceNum) / parsedRegNum) * 100)}% (${(parsedRegNum - parsedPriceNum).toFixed(2)} off)!
               </div>
             )}
 
-            <div className="form-group mt-3">
-              <label className="input-label">Description & Tips</label>
-              <textarea 
-                placeholder="Portion size, special hours, cash only rules, flavor notes..." 
+            <div className="form-group">
+              <label className="input-label">Description &amp; Tips</label>
+              <textarea
+                placeholder="Portion size, special hours, cash-only rules, flavor notes..."
                 className="form-textarea"
-                rows="3"
+                rows={3}
                 value={description}
                 onChange={e => setDescription(e.target.value)}
-              ></textarea>
+              />
             </div>
           </div>
 
           {/* STEP 2: Location & Address */}
-          <div className="form-section mt-4">
-            <h4 className="section-heading">2. Location & Place Info</h4>
+          <div className="form-section">
+            <h4 className="section-heading">2. Location &amp; Place Info</h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="form-grid-2">
               <div className="form-group">
                 <label className="input-label">Store / Place Name *</label>
-                <input 
-                  type="text" 
-                  placeholder="e.g. Bánh Mì Ba Lẹ" 
+                <input
+                  type="text"
+                  placeholder="e.g. Bánh Mì Ba Lẹ"
                   className="form-input"
                   value={storeName}
                   onChange={e => setStoreName(e.target.value)}
@@ -304,8 +315,8 @@ export default function AddDealModal({
               </div>
 
               <div className="form-group">
-                <label className="input-label">City preset</label>
-                <select 
+                <label className="input-label">City Preset</label>
+                <select
                   className="form-select"
                   value={selectedCity}
                   onChange={e => handleCitySelect(e.target.value)}
@@ -317,51 +328,50 @@ export default function AddDealModal({
               </div>
             </div>
 
-            <div className="form-group mt-3">
+            <div className="form-group">
               <label className="input-label">Address or Cross Streets</label>
-              <div className="flex gap-2">
-                <input 
-                  type="text" 
-                  placeholder="e.g. 354 Spadina Ave, Toronto, ON" 
+              <div className="geocode-row">
+                <input
+                  type="text"
+                  placeholder="e.g. 354 Spadina Ave, Toronto, ON"
                   className="form-input"
                   value={address}
                   onChange={e => setAddress(e.target.value)}
                 />
-                <button 
-                  type="button" 
-                  className="geocode-btn shrink-0"
+                <button
+                  type="button"
+                  className="geocode-btn"
                   onClick={handleGeocodeAddress}
                   disabled={isGeocoding}
                 >
-                  {isGeocoding ? <Loader2 className="w-4 h-4 animate-spin inline mr-1" /> : <Search className="w-4 h-4 inline mr-1" />}
-                  Geocode
+                  {isGeocoding ? <Loader2 size={15} className="spin-icon" /> : <Search size={15} />}
+                  <span>Geocode</span>
                 </button>
               </div>
-              {geocodeMsg && <p className="text-xs text-indigo-600 font-semibold mt-1">{geocodeMsg}</p>}
+              {geocodeMsg && <p className="geocode-feedback">{geocodeMsg}</p>}
             </div>
 
-            {/* Map Pin Dropper Trigger */}
-            <div className="map-picker-banner mt-3">
+            <div className="map-picker-banner">
               <div>
-                <span className="font-semibold text-sm block">Pin Coordinates on Map:</span>
-                <span className="text-xs text-gray-500">Lat: {lat.toFixed(4)}, Lng: {lng.toFixed(4)}</span>
+                <span className="pin-banner-title">Pin Coordinates on Map:</span>
+                <span className="pin-banner-coords">Lat: {Number(lat).toFixed(4)}, Lng: {Number(lng).toFixed(4)}</span>
               </div>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 className="pin-picker-btn"
                 onClick={onStartPinPick}
               >
-                <MapPin className="w-4 h-4 mr-1 inline" />
-                Pick Spot on Map
+                <MapPin size={15} />
+                <span>Pick Spot on Map</span>
               </button>
             </div>
           </div>
 
           {/* STEP 3: Upload Photos */}
-          <div className="form-section mt-4">
-            <h4 className="section-heading">3. Upload Photos & Images</h4>
+          <div className="form-section">
+            <h4 className="section-heading">3. Upload Photos &amp; Images</h4>
 
-            <div 
+            <div
               className={`dropzone-box ${isDragOver ? 'drag-active' : ''}`}
               onDragOver={e => { e.preventDefault(); setIsDragOver(true); }}
               onDragLeave={() => setIsDragOver(false)}
@@ -371,30 +381,28 @@ export default function AddDealModal({
                 handleFileUpload(e.dataTransfer.files);
               }}
             >
-              <Upload className="w-8 h-8 text-indigo-500 mb-2" />
-              <p className="dropzone-text font-medium text-sm">
-                Drag & drop photos here, or <span className="text-indigo-600 underline cursor-pointer">browse files</span>
+              <Upload size={28} className="dropzone-upload-icon" />
+              <p className="dropzone-text">
+                Drag &amp; drop photos here, or <span className="dropzone-browse-link">browse files</span>
               </p>
-              <p className="text-xs text-gray-400 mt-1">Supports PNG, JPG, WEBP photos</p>
-              <input 
-                type="file" 
-                accept="image/*" 
-                multiple 
+              <p className="dropzone-subtext">Supports PNG, JPG, WEBP photos</p>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
                 className="dropzone-file-input"
                 onChange={e => handleFileUpload(e.target.files)}
               />
             </div>
 
-            <div className="preset-photos-box mt-3">
-              <span className="text-xs font-semibold text-gray-500 block mb-1.5">
-                Or pick sample photos:
-              </span>
+            <div className="preset-photos-box">
+              <span className="preset-photos-label">Or pick sample photos:</span>
               <div className="preset-buttons-flex">
                 {SAMPLE_PRESET_IMAGES.map((preset, idx) => (
-                  <button 
-                    key={idx} 
-                    type="button" 
-                    className="preset-tag-btn"
+                  <button
+                    key={idx}
+                    type="button"
+                    className={`preset-tag-btn ${photos.includes(preset.url) ? 'selected' : ''}`}
                     onClick={() => handleAddPresetPhoto(preset.url)}
                   >
                     + {preset.label}
@@ -404,14 +412,15 @@ export default function AddDealModal({
             </div>
 
             {photos.length > 0 && (
-              <div className="uploaded-photos-grid mt-3">
+              <div className="uploaded-photos-grid">
                 {photos.map((pUrl, pIdx) => (
                   <div key={pIdx} className="uploaded-thumb-card">
                     <img src={pUrl} alt={`Upload ${pIdx + 1}`} />
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       className="remove-photo-badge"
                       onClick={() => handleRemovePhoto(pIdx)}
+                      aria-label="Remove photo"
                     >
                       &times;
                     </button>
@@ -422,25 +431,24 @@ export default function AddDealModal({
           </div>
 
           {/* STEP 4: Tags */}
-          <div className="form-group mt-4">
+          <div className="form-group">
             <label className="input-label">Tags (comma separated)</label>
-            <input 
-              type="text" 
-              placeholder="BanhMi, Chinatown, CashOnly, Under$3" 
+            <input
+              type="text"
+              placeholder="BanhMi, Chinatown, CashOnly, Under$3"
               className="form-input"
               value={tagsInput}
               onChange={e => setTagsInput(e.target.value)}
             />
           </div>
 
-          {/* Form Actions */}
-          <div className="form-actions-row mt-6">
+          <div className="form-actions-row">
             <button type="button" className="cancel-btn" onClick={onClose}>
               Cancel
             </button>
             <button type="submit" className="submit-deal-btn">
-              <Sparkles className="w-4 h-4 mr-1.5 inline" />
-              Publish Cheap Spot
+              <Sparkles size={16} />
+              <span>Publish Spot</span>
             </button>
           </div>
         </form>

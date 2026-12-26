@@ -1,189 +1,323 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  MapPin, Globe, Compass, ExternalLink, Map as MapIcon, 
-  ArrowUpRight, X, ChevronRight, Navigation, Sparkles 
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import L from 'leaflet';
+import { CATEGORIES } from '../data/initialDeals';
+import {
+  MapPin, Globe, Sun, Moon, ArrowUpRight, X, ChevronRight, Sparkles
 } from 'lucide-react';
 
-export default function MapView({ 
-  deals = [], 
-  selectedDeal, 
-  onSelectDeal, 
-  center, 
-  onMapClick, 
+const TILE_LAYERS = {
+  light: {
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  },
+  dark: {
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri'
+  }
+};
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export default function MapView({
+  deals = [],
+  selectedDeal,
+  focusedDeal: externalFocusedDeal,
+  onSelectDeal,
+  center,
+  onMapClick,
   isAddingPinMode,
-  selectedCategory,
-  mapTheme,
+  onCancelPinPick,
+  mapTheme = 'light',
   userLocation,
-  onToggleTheme
+  onSetMapTheme
 }) {
-  // Map Type: 'roadmap' | 'satellite' | 'terrain' | 'osm'
-  const [mapType, setMapType] = useState('roadmap');
-  const [focusedDeal, setFocusedDeal] = useState(null);
+  const mapContainerRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const tileLayerRef = useRef(null);
+  const markersLayerRef = useRef(null);
+  const userMarkerRef = useRef(null);
+  const isAddingPinRef = useRef(isAddingPinMode);
+  const onMapClickRef = useRef(onMapClick);
 
-  // Sync focused deal with external selectedDeal prop
+  const [pinFocusedDeal, setPinFocusedDeal] = useState(null);
+  const focusedDeal = selectedDeal || pinFocusedDeal || externalFocusedDeal || null;
+
   useEffect(() => {
-    if (selectedDeal) {
-      setFocusedDeal(selectedDeal);
-    }
-  }, [selectedDeal]);
+    isAddingPinRef.current = isAddingPinMode;
+  }, [isAddingPinMode]);
 
-  // Determine active coordinates and name query for map
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!mapContainerRef.current || mapInstanceRef.current) return;
+
+    const initialLat = center?.lat || 43.6532;
+    const initialLng = center?.lng || -79.3832;
+
+    const map = L.map(mapContainerRef.current, {
+      center: [initialLat, initialLng],
+      zoom: 12,
+      zoomControl: false
+    });
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    const tileCfg = TILE_LAYERS.light;
+    const tileLayer = L.tileLayer(tileCfg.url, {
+      attribution: tileCfg.attribution,
+      maxZoom: 19
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+
+    map.on('click', (e) => {
+      if (isAddingPinRef.current && onMapClickRef.current) {
+        onMapClickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
+    });
+
+    mapInstanceRef.current = map;
+    tileLayerRef.current = tileLayer;
+    markersLayerRef.current = markersLayer;
+
+    // Ensure proper sizing after flex layout settles
+    const resizeTimer = setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
+    return () => {
+      clearTimeout(resizeTimer);
+      map.remove();
+      mapInstanceRef.current = null;
+      tileLayerRef.current = null;
+      markersLayerRef.current = null;
+      userMarkerRef.current = null;
+    };
+    // Map initializes once; subsequent center/theme updates are handled by dedicated effects
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Swap tile layer when mapTheme changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const tileCfg = TILE_LAYERS[mapTheme] || TILE_LAYERS.light;
+    tileLayerRef.current = L.tileLayer(tileCfg.url, {
+      attribution: tileCfg.attribution,
+      maxZoom: 19
+    }).addTo(map);
+  }, [mapTheme]);
+
+  // Pan map when center prop changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !center?.lat || !center?.lng) return;
+    map.flyTo([center.lat, center.lng], 12, { duration: 0.7 });
+  }, [center?.lat, center?.lng]);
+
+  // Pan gently when a deal is explicitly selected
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const lat = selectedDeal?.lat;
+    const lng = selectedDeal?.lng;
+    if (!map || !lat || !lng) return;
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 14), { duration: 0.6 });
+  }, [selectedDeal?.id, selectedDeal?.lat, selectedDeal?.lng]);
+
+  // Render deal markers
+  useEffect(() => {
+    const markersLayer = markersLayerRef.current;
+    if (!markersLayer) return;
+
+    markersLayer.clearLayers();
+
+    const activeId = selectedDeal?.id || focusedDeal?.id;
+
+    deals.forEach((deal) => {
+      if (typeof deal.lat !== 'number' || typeof deal.lng !== 'number') return;
+
+      const catObj = CATEGORIES.find(c => c.id === deal.category) || CATEGORIES[0];
+      const priceLabel = deal.price === 0 ? 'FREE' : `$${deal.price.toFixed(2)}`;
+      const isActive = activeId === deal.id;
+
+      const icon = L.divIcon({
+        className: 'custom-leaflet-marker-wrapper',
+        html: `
+          <div class="custom-map-marker ${isActive ? 'selected' : ''}" style="--category-color: ${catObj.color}">
+            ${isActive ? '<div class="marker-pulse"></div>' : ''}
+            <div class="marker-card">
+              <span class="marker-icon">${catObj.icon}</span>
+              <span class="marker-price price-tabular">${escapeHtml(priceLabel)}</span>
+            </div>
+            <div class="marker-pin-tip"></div>
+          </div>
+        `,
+        iconSize: [86, 40],
+        iconAnchor: [43, 40]
+      });
+
+      const marker = L.marker([deal.lat, deal.lng], {
+        icon,
+        zIndexOffset: isActive ? 1000 : 0
+      });
+
+      marker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        if (isAddingPinRef.current && onMapClickRef.current) {
+          onMapClickRef.current({ lat: deal.lat, lng: deal.lng });
+          return;
+        }
+        setPinFocusedDeal(deal);
+      });
+
+      markersLayer.addLayer(marker);
+    });
+  }, [deals, selectedDeal?.id, focusedDeal?.id]);
+
+  // Render user GPS location marker
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (userMarkerRef.current) {
+      map.removeLayer(userMarkerRef.current);
+      userMarkerRef.current = null;
+    }
+
+    if (userLocation?.lat && userLocation?.lng) {
+      const userIcon = L.divIcon({
+        className: 'user-gps-marker-wrapper',
+        html: '<div class="user-gps-dot"><div class="user-gps-ring"></div></div>',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+      userMarkerRef.current = L.marker([userLocation.lat, userLocation.lng], {
+        icon: userIcon,
+        interactive: false,
+        zIndexOffset: 900
+      }).addTo(map);
+    }
+  }, [userLocation?.lat, userLocation?.lng]);
+
+  // Active location for external navigation links
   const activeLocation = useMemo(() => {
     if (focusedDeal) {
       return {
         lat: focusedDeal.lat,
         lng: focusedDeal.lng,
         name: `${focusedDeal.storeName}, ${focusedDeal.address || focusedDeal.city}`,
-        title: focusedDeal.title,
-        price: focusedDeal.price,
         storeName: focusedDeal.storeName
       };
     }
-    if (center && center.lat && center.lng) {
-      return {
-        lat: center.lat,
-        lng: center.lng,
-        name: `${center.name || 'Toronto'}, Canada`,
-        title: center.name || 'Selected City',
-        price: null,
-        storeName: center.name || 'City Center'
-      };
-    }
     return {
-      lat: 43.6532,
-      lng: -79.3832,
-      name: 'Toronto, ON, Canada',
-      title: 'Toronto, ON',
-      price: null,
-      storeName: 'Toronto Center'
+      lat: center?.lat || 43.6532,
+      lng: center?.lng || -79.3832,
+      name: `${center?.name || 'Toronto, ON'}, Canada`,
+      storeName: center?.name || 'City Center'
     };
   }, [focusedDeal, center]);
 
-  // Generate robust embed URL
-  const embedUrl = useMemo(() => {
-    const { lat, lng, name } = activeLocation;
-
-    if (mapType === 'osm') {
-      const delta = 0.05;
-      const bbox = `${lng - delta},${lat - delta / 1.5},${lng + delta},${lat + delta / 1.5}`;
-      return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lng}`;
-    }
-
-    // Google Maps Embed (m = roadmap, k = satellite, p = terrain)
-    let gType = 'm';
-    if (mapType === 'satellite') gType = 'k';
-    if (mapType === 'terrain') gType = 'p';
-
-    // Query by coordinates for pinpoint accuracy
-    const query = `${lat},${lng}`;
-    return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=${gType}&z=14&ie=UTF8&iwloc=&output=embed`;
-  }, [activeLocation, mapType]);
-
-  // Apple Maps Navigation URL
-  const appleMapsUrl = useMemo(() => {
-    const { lat, lng, storeName, name } = activeLocation;
-    return `https://maps.apple.com/?q=${encodeURIComponent(storeName || name)}&ll=${lat},${lng}`;
-  }, [activeLocation]);
-
-  // Google Maps Full Web URL
-  const googleMapsUrl = useMemo(() => {
-    const { lat, lng, storeName, name } = activeLocation;
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(storeName ? `${storeName}, ${name}` : `${lat},${lng}`)}`;
-  }, [activeLocation]);
+  const appleMapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(activeLocation.storeName || activeLocation.name)}&ll=${activeLocation.lat},${activeLocation.lng}`;
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeLocation.storeName ? `${activeLocation.storeName}, ${activeLocation.name}` : `${activeLocation.lat},${activeLocation.lng}`)}`;
 
   return (
-    <div className="clean-map-container">
+    <div className={`clean-map-container ${isAddingPinMode ? 'pin-drop-cursor' : ''}`}>
       {/* 1. Sleek Floating Top Control Header */}
       <div className="map-floating-header">
-        {/* Current City / Spot Indicator Badge */}
         <div className="map-badge-city">
-          <MapPin className="w-3.5 h-3.5 text-rose-500 mr-1.5 shrink-0" />
-          <span className="font-bold text-sm truncate max-w-[200px] sm:max-w-[280px]">
-            {focusedDeal ? focusedDeal.storeName : (center?.name || 'Area Map')}
+          <MapPin size={14} className="location-pin-icon" />
+          <span className="map-badge-name">
+            {focusedDeal ? focusedDeal.storeName : (center?.name || 'Toronto, ON')}
           </span>
-          <span className="text-xs text-gray-500 dark:text-gray-400 ml-1.5 font-medium">
-            ({deals.length} spots)
+          <span className="map-badge-count">
+            ({deals.length} {deals.length === 1 ? 'spot' : 'spots'})
           </span>
         </div>
 
-        {/* Map Type Switcher Pills & External Links */}
         <div className="map-controls-group">
-          <div className="map-type-pills">
-            <button 
+          <div className="map-type-pills" role="group" aria-label="Map style">
+            <button
               type="button"
-              className={`type-pill ${mapType === 'roadmap' ? 'active' : ''}`}
-              onClick={() => setMapType('roadmap')}
-              title="Google Roads"
+              className={`type-pill ${mapTheme === 'light' ? 'active' : ''}`}
+              onClick={() => onSetMapTheme?.('light')}
+              title="Light Map"
             >
-              <MapIcon className="w-3.5 h-3.5 mr-1 inline" />
-              <span>Roads</span>
+              <Sun size={13} />
+              <span>Light</span>
             </button>
 
-            <button 
+            <button
               type="button"
-              className={`type-pill ${mapType === 'satellite' ? 'active' : ''}`}
-              onClick={() => setMapType('satellite')}
+              className={`type-pill ${mapTheme === 'dark' ? 'active' : ''}`}
+              onClick={() => onSetMapTheme?.('dark')}
+              title="Dark Map"
+            >
+              <Moon size={13} />
+              <span>Dark</span>
+            </button>
+
+            <button
+              type="button"
+              className={`type-pill ${mapTheme === 'satellite' ? 'active' : ''}`}
+              onClick={() => onSetMapTheme?.('satellite')}
               title="Satellite View"
             >
-              <Globe className="w-3.5 h-3.5 mr-1 inline" />
+              <Globe size={13} />
               <span>Satellite</span>
-            </button>
-
-            <button 
-              type="button"
-              className={`type-pill ${mapType === 'osm' ? 'active' : ''}`}
-              onClick={() => setMapType('osm')}
-              title="OpenStreetMap"
-            >
-              <Compass className="w-3.5 h-3.5 mr-1 inline" />
-              <span>OSM</span>
             </button>
           </div>
 
-          {/* 1-Click Apple Maps & Google Maps Direct Directions */}
           <div className="map-directions-links">
-            <a 
-              href={appleMapsUrl} 
-              target="_blank" 
-              rel="noopener noreferrer" 
+            <a
+              href={appleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="direct-nav-btn apple"
               title="Open in Apple Maps"
             >
               <span>🍏 Apple Maps</span>
-              <ArrowUpRight className="w-3 h-3 ml-0.5" />
+              <ArrowUpRight size={12} />
             </a>
 
-            <a 
-              href={googleMapsUrl} 
-              target="_blank" 
-              rel="noopener noreferrer" 
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="direct-nav-btn google"
               title="Open in Google Maps"
             >
               <span>🗺️ Google Maps</span>
-              <ArrowUpRight className="w-3 h-3 ml-0.5" />
+              <ArrowUpRight size={12} />
             </a>
           </div>
         </div>
       </div>
 
-      {/* 2. Full-Bleed 100% Unobstructed Map Frame */}
-      <div className="clean-map-frame-wrapper">
-        <iframe 
-          key={`${mapType}-${activeLocation.lat}-${activeLocation.lng}`}
-          title="Interactive Map"
-          src={embedUrl}
-          className="clean-map-iframe"
-          loading="lazy"
-          allowFullScreen
-        />
-      </div>
+      {/* 2. Interactive Leaflet Map Canvas */}
+      <div ref={mapContainerRef} className="clean-map-frame-wrapper" />
 
-      {/* 3. Subtle Focused Deal Floating Bottom Pill (Only shown when a deal is clicked) */}
-      {focusedDeal && (
+      {/* 3. Focused Deal Floating Bottom Pill */}
+      {focusedDeal && !isAddingPinMode && (
         <div className="focused-spot-mini-bar">
           <div className="mini-bar-info">
-            <span className="mini-price">
+            <span className="mini-price price-tabular">
               {focusedDeal.price === 0 ? 'FREE' : `$${focusedDeal.price.toFixed(2)}`}
             </span>
             <div className="mini-text-col">
@@ -193,42 +327,50 @@ export default function MapView({
           </div>
 
           <div className="mini-bar-actions">
-            <button 
-              type="button" 
+            <button
+              type="button"
               className="mini-btn-details"
               onClick={() => onSelectDeal(focusedDeal)}
             >
-              Details
-              <ChevronRight className="w-3.5 h-3.5 ml-0.5 inline" />
+              <span>Details</span>
+              <ChevronRight size={14} />
             </button>
 
-            <a 
-              href={appleMapsUrl} 
-              target="_blank" 
-              rel="noopener noreferrer" 
+            <a
+              href={`https://maps.apple.com/?q=${encodeURIComponent(focusedDeal.storeName || focusedDeal.title)}&ll=${focusedDeal.lat},${focusedDeal.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="mini-btn-nav"
               title="Directions in Apple Maps"
             >
               🍏 Nav
             </a>
 
-            <button 
-              type="button" 
+            <button
+              type="button"
               className="mini-btn-close"
-              onClick={() => setFocusedDeal(null)}
-              title="Close focus pill"
+              onClick={() => setPinFocusedDeal(null)}
+              title="Close preview"
+              aria-label="Close preview"
             >
-              <X className="w-3.5 h-3.5" />
+              <X size={15} />
             </button>
           </div>
         </div>
       )}
 
-      {/* Mode notice when posting a new spot */}
+      {/* Interactive Pin-Drop Banner */}
       {isAddingPinMode && (
         <div className="map-pin-mode-badge">
-          <Sparkles className="w-3.5 h-3.5 text-amber-400 mr-1.5" />
-          <span>Showing center for your new spot. Enter address in form to set coordinates!</span>
+          <Sparkles size={15} className="icon-amber" />
+          <span>Click anywhere on the map to drop your spot&apos;s pin</span>
+          <button
+            type="button"
+            className="pin-mode-cancel-btn"
+            onClick={onCancelPinPick}
+          >
+            Cancel
+          </button>
         </div>
       )}
     </div>

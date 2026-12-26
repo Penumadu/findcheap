@@ -7,8 +7,7 @@ import {
   query, 
   orderBy, 
   increment,
-  arrayUnion,
-  getDocs
+  arrayUnion
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './config';
 

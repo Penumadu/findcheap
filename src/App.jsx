@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { INITIAL_DEALS, CITIES, CATEGORIES } from './data/initialDeals';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { CITIES, CATEGORIES } from './data/initialDeals';
 import Header from './components/Header';
 import CategoryBar from './components/CategoryBar';
 import MapView from './components/MapView';
@@ -11,35 +11,26 @@ import AuthModal from './components/AuthModal';
 import Toast from './components/Toast';
 import { isFirebaseConfigured } from './firebase/config';
 import { subscribeToAuth, logoutUser } from './firebase/authService';
-import { 
-  subscribeToFirestoreDeals, 
-  addDealToFirestore, 
-  voteDealInFirestore, 
-  addReviewToFirestore 
+import {
+  subscribeToFirestoreDeals,
+  addDealToFirestore,
+  voteDealInFirestore,
+  addReviewToFirestore
 } from './firebase/dealsService';
-import { 
-  getStoredDeals, 
-  saveDealsToDB, 
-  addDealToDB, 
-  addReviewToDB, 
-  voteDealInDB 
+import {
+  getStoredDeals,
+  saveDealsToDB,
+  addDealToDB,
+  addReviewToDB,
+  voteDealInDB
 } from './db/databaseManager';
 import { getDistanceKm } from './utils/distance';
-import { Plus, Navigation, MapPin, Sparkles } from 'lucide-react';
+import { Plus, RotateCcw } from 'lucide-react';
 import './App.css';
 
 export default function App() {
-  // Deals State (Initialized from persistent Database Manager)
   const [deals, setDeals] = useState([]);
   const [dbLoaded, setDbLoaded] = useState(false);
-
-  // Load from Database Manager on mount
-  useEffect(() => {
-    getStoredDeals().then(storedDeals => {
-      setDeals(storedDeals);
-      setDbLoaded(true);
-    });
-  }, []);
 
   // Sync to database whenever deals state changes
   useEffect(() => {
@@ -54,9 +45,12 @@ export default function App() {
 
   // Toast Notification state
   const [toast, setToast] = useState({ message: '', type: 'success' });
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
-  };
+  }, []);
+  const clearToast = useCallback(() => {
+    setToast({ message: '', type: 'success' });
+  }, []);
 
   // User Geolocation state
   const [userLocation, setUserLocation] = useState(null);
@@ -72,7 +66,7 @@ export default function App() {
   // Subscribe to Firestore database real-time sync if configured
   useEffect(() => {
     if (!isFirebaseConfigured()) return;
-    
+
     const unsubscribe = subscribeToFirestoreDeals((firestoreDeals) => {
       if (firestoreDeals && firestoreDeals.length > 0) {
         setDeals(firestoreDeals);
@@ -87,7 +81,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem('findcheap_saved_ids');
       return saved ? JSON.parse(saved) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   });
@@ -97,22 +91,36 @@ export default function App() {
     try {
       const saved = localStorage.getItem('findcheap_user_votes');
       return saved ? JSON.parse(saved) : {};
-    } catch (e) {
+    } catch {
       return {};
     }
   });
 
-  // Theme & View Mode
+  // Helpful review votes: { [reviewId]: true }
+  const [helpfulReviews, setHelpfulReviews] = useState(() => {
+    try {
+      const saved = localStorage.getItem('findcheap_helpful_reviews');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Theme & View Mode ('light' | 'dark' | 'satellite')
   const [mapTheme, setMapTheme] = useState(() => {
     try {
       return localStorage.getItem('findcheap_theme') || 'light';
-    } catch (e) {
+    } catch {
       return 'light';
     }
   });
   const [viewMode, setViewMode] = useState('split'); // split, map, grid
-  const [selectedCity, setSelectedCity] = useState(CITIES[0]); // Toronto, ON
-  const [center, setCenter] = useState({ lat: CITIES[0].lat, lng: CITIES[0].lng });
+  const [selectedCity, setSelectedCity] = useState(CITIES[0]);
+  const [center, setCenter] = useState({
+    lat: CITIES[0].lat,
+    lng: CITIES[0].lng,
+    name: CITIES[0].name
+  });
 
   // Filters, Search & Radius Scope
   const [searchQuery, setSearchQuery] = useState('');
@@ -121,29 +129,81 @@ export default function App() {
   const [sortBy, setSortBy] = useState('upvotes');
   const [cityScope, setCityScope] = useState('all'); // 'local' (<=25km), 'nearby' (<=75km), 'all'
 
-  // Modals & Drawers
+  // Modals, Focus & Drawers
   const [selectedDeal, setSelectedDeal] = useState(null);
+  const [hoveredDeal, setHoveredDeal] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSavedDrawerOpen, setIsSavedDrawerOpen] = useState(false);
   const [pickedLocation, setPickedLocation] = useState(null);
   const [isAddingPinMode, setIsAddingPinMode] = useState(false);
 
+  // Load from Database Manager on mount & handle ?deal=<id> deep-link
+  useEffect(() => {
+    getStoredDeals().then(storedDeals => {
+      setDeals(storedDeals);
+      setDbLoaded(true);
+
+      const params = new URLSearchParams(window.location.search);
+      const dealId = params.get('deal');
+      if (dealId) {
+        const match = storedDeals.find(d => d.id === dealId);
+        if (match) {
+          setSelectedDeal(match);
+          setCenter({ lat: match.lat, lng: match.lng, name: match.city || CITIES[0].name });
+        }
+      }
+    });
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem('findcheap_saved_ids', JSON.stringify(savedDealIds));
-    } catch (e) {}
+    } catch {
+      // Ignore storage quota errors
+    }
   }, [savedDealIds]);
 
   useEffect(() => {
     try {
       localStorage.setItem('findcheap_user_votes', JSON.stringify(userVotes));
-    } catch (e) {}
+    } catch {
+      // Ignore storage quota errors
+    }
   }, [userVotes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('findcheap_helpful_reviews', JSON.stringify(helpfulReviews));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [helpfulReviews]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('findcheap_theme', mapTheme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [mapTheme]);
+
+  // Exit pin-drop mode on Escape
+  useEffect(() => {
+    if (!isAddingPinMode) return;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setIsAddingPinMode(false);
+        setIsAddModalOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isAddingPinMode]);
 
   // Handle City Change
   const handleCityChange = (city) => {
     setSelectedCity(city);
-    setCenter({ lat: city.lat, lng: city.lng });
+    setCenter({ lat: city.lat, lng: city.lng, name: city.name });
     showToast(`Centered map to ${city.name}`, 'info');
   };
 
@@ -152,10 +212,14 @@ export default function App() {
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          const userCenter = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          const userCenter = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            name: 'Current Location'
+          };
           setCenter(userCenter);
           setUserLocation(userCenter);
-          setSelectedCity({ name: 'Current Location', ...userCenter });
+          setSelectedCity(userCenter);
           showToast('Located your position on the map! 📍', 'success');
         },
         () => {
@@ -167,53 +231,54 @@ export default function App() {
     }
   };
 
-  // Upvote Handler
+  // Clean Upvote Handler (no nested state updaters)
   const handleUpvote = async (dealId) => {
+    const currentVote = userVotes[dealId];
+    let newVote = 'up';
     let deltaUp = 0;
     let deltaDown = 0;
 
+    if (currentVote === 'up') {
+      newVote = null;
+      deltaUp = -1;
+    } else if (currentVote === 'down') {
+      deltaUp = 1;
+      deltaDown = -1;
+    } else {
+      deltaUp = 1;
+    }
+
     setUserVotes(prev => {
-      const currentVote = prev[dealId];
-      let newVote = 'up';
-
-      if (currentVote === 'up') {
-        newVote = null;
-        deltaUp = -1;
-      } else if (currentVote === 'down') {
-        deltaUp = 1;
-        deltaDown = -1;
-      } else {
-        deltaUp = 1;
-      }
-
-      setDeals(dList => dList.map(d => {
-        if (d.id === dealId) {
-          return {
-            ...d,
-            upvotes: Math.max(0, d.upvotes + deltaUp),
-            downvotes: Math.max(0, d.downvotes + deltaDown)
-          };
-        }
-        return d;
-      }));
-
-      if (selectedDeal && selectedDeal.id === dealId) {
-        setSelectedDeal(prev => ({
-          ...prev,
-          upvotes: Math.max(0, prev.upvotes + deltaUp),
-          downvotes: Math.max(0, prev.downvotes + deltaDown)
-        }));
-      }
-
       const updated = { ...prev };
       if (newVote) updated[dealId] = newVote;
       else delete updated[dealId];
       return updated;
     });
 
-    // Save to Database
+    setDeals(dList => dList.map(d => {
+      if (d.id === dealId) {
+        return {
+          ...d,
+          upvotes: Math.max(0, (d.upvotes || 0) + deltaUp),
+          downvotes: Math.max(0, (d.downvotes || 0) + deltaDown)
+        };
+      }
+      return d;
+    }));
+
+    setSelectedDeal(prev => {
+      if (!prev || prev.id !== dealId) return prev;
+      return {
+        ...prev,
+        upvotes: Math.max(0, (prev.upvotes || 0) + deltaUp),
+        downvotes: Math.max(0, (prev.downvotes || 0) + deltaDown)
+      };
+    });
+
     await voteDealInDB(dealId, deltaUp, deltaDown);
-    showToast('Vote recorded! 🔥', 'success');
+    if (newVote === 'up') {
+      showToast('Upvoted spot! 🔥', 'success');
+    }
 
     if (isFirebaseConfigured()) {
       try {
@@ -224,51 +289,50 @@ export default function App() {
     }
   };
 
-  // Downvote Handler
+  // Clean Downvote Handler
   const handleDownvote = async (dealId) => {
+    const currentVote = userVotes[dealId];
+    let newVote = 'down';
     let deltaUp = 0;
     let deltaDown = 0;
 
+    if (currentVote === 'down') {
+      newVote = null;
+      deltaDown = -1;
+    } else if (currentVote === 'up') {
+      deltaDown = 1;
+      deltaUp = -1;
+    } else {
+      deltaDown = 1;
+    }
+
     setUserVotes(prev => {
-      const currentVote = prev[dealId];
-      let newVote = 'down';
-
-      if (currentVote === 'down') {
-        newVote = null;
-        deltaDown = -1;
-      } else if (currentVote === 'up') {
-        deltaDown = 1;
-        deltaUp = -1;
-      } else {
-        deltaDown = 1;
-      }
-
-      setDeals(dList => dList.map(d => {
-        if (d.id === dealId) {
-          return {
-            ...d,
-            upvotes: Math.max(0, d.upvotes + deltaUp),
-            downvotes: Math.max(0, d.downvotes + deltaDown)
-          };
-        }
-        return d;
-      }));
-
-      if (selectedDeal && selectedDeal.id === dealId) {
-        setSelectedDeal(prev => ({
-          ...prev,
-          upvotes: Math.max(0, prev.upvotes + deltaUp),
-          downvotes: Math.max(0, prev.downvotes + deltaDown)
-        }));
-      }
-
       const updated = { ...prev };
       if (newVote) updated[dealId] = newVote;
       else delete updated[dealId];
       return updated;
     });
 
-    // Save to Database
+    setDeals(dList => dList.map(d => {
+      if (d.id === dealId) {
+        return {
+          ...d,
+          upvotes: Math.max(0, (d.upvotes || 0) + deltaUp),
+          downvotes: Math.max(0, (d.downvotes || 0) + deltaDown)
+        };
+      }
+      return d;
+    }));
+
+    setSelectedDeal(prev => {
+      if (!prev || prev.id !== dealId) return prev;
+      return {
+        ...prev,
+        upvotes: Math.max(0, (prev.upvotes || 0) + deltaUp),
+        downvotes: Math.max(0, (prev.downvotes || 0) + deltaDown)
+      };
+    });
+
     await voteDealInDB(dealId, deltaUp, deltaDown);
 
     if (isFirebaseConfigured()) {
@@ -282,123 +346,139 @@ export default function App() {
 
   // Toggle Save Deal
   const handleToggleSave = (dealId) => {
-    setSavedDealIds(prev => {
-      const isSaving = !prev.includes(dealId);
-      showToast(isSaving ? 'Spot saved to wishlist! 🔖' : 'Spot removed from wishlist', 'info');
-      return isSaving ? [...prev, dealId] : prev.filter(id => id !== dealId);
-    });
+    const isSaving = !savedDealIds.includes(dealId);
+    setSavedDealIds(prev => (isSaving ? [...prev, dealId] : prev.filter(id => id !== dealId)));
+    showToast(isSaving ? 'Spot saved to wishlist! 🔖' : 'Spot removed from wishlist', 'info');
   };
 
-  // Add New Deal (PERMANENTLY SAVED TO DATABASE)
+  // Add New Deal
   const handleAddDeal = async (newDeal) => {
-    if (currentUser) {
-      newDeal.postedBy = {
-        name: currentUser.displayName || currentUser.email?.split('@')[0] || 'CheapSpot Spotter',
-        avatar: currentUser.photoURL || `https://api.dicebear.com/7.x/bottts/svg?seed=${currentUser.uid}`,
-        badge: 'Verified Hunter 🌟'
-      };
-    }
+    const dealToSave = currentUser
+      ? {
+          ...newDeal,
+          postedBy: {
+            name: currentUser.displayName || currentUser.email?.split('@')[0] || 'CheapSpot Spotter',
+            avatar: currentUser.photoURL || `https://api.dicebear.com/7.x/bottts/svg?seed=${currentUser.uid}`,
+            badge: 'Verified Hunter 🌟'
+          }
+        }
+      : newDeal;
 
     if (isFirebaseConfigured()) {
       try {
-        const firestoreId = await addDealToFirestore(newDeal);
+        const firestoreId = await addDealToFirestore(dealToSave);
         if (firestoreId) {
-          newDeal.id = firestoreId;
+          dealToSave.id = firestoreId;
         }
       } catch (err) {
         console.warn('Firestore add deal error:', err);
       }
     }
 
-    // Save permanently to Database Manager
-    const updatedDeals = await addDealToDB(newDeal);
+    const updatedDeals = await addDealToDB(dealToSave);
     if (updatedDeals) {
       setDeals(updatedDeals);
     } else {
-      setDeals(prev => [newDeal, ...prev]);
+      setDeals(prev => [dealToSave, ...prev]);
     }
 
-    setCenter({ lat: newDeal.lat, lng: newDeal.lng });
+    setCenter({ lat: dealToSave.lat, lng: dealToSave.lng, name: dealToSave.city || selectedCity.name });
     setPickedLocation(null);
     setIsAddingPinMode(false);
-    showToast('Cheap Spot saved & published permanently to Database! 🎉', 'success');
+    showToast('Cheap spot published & saved! 🎉', 'success');
   };
 
-  // Add Review to Deal (PERMANENTLY SAVED TO DATABASE)
+  // Add Review to Deal
   const handleAddReview = async (dealId, newReview) => {
-    if (currentUser) {
-      newReview.userName = currentUser.displayName || currentUser.email?.split('@')[0] || newReview.userName;
-      newReview.userAvatar = currentUser.photoURL || newReview.userAvatar;
-    }
+    const reviewToSave = currentUser
+      ? {
+          ...newReview,
+          userName: currentUser.displayName || currentUser.email?.split('@')[0] || newReview.userName,
+          userAvatar: currentUser.photoURL || newReview.userAvatar
+        }
+      : newReview;
 
-    // Save permanently to Database Manager
-    const updatedDeals = await addReviewToDB(dealId, newReview);
+    const updatedDeals = await addReviewToDB(dealId, reviewToSave);
     if (updatedDeals) {
       setDeals(updatedDeals);
     } else {
       setDeals(prev => prev.map(d => {
         if (d.id === dealId) {
-          const updatedReviews = [newReview, ...(d.reviews || [])];
-          return { ...d, reviews: updatedReviews };
+          return { ...d, reviews: [reviewToSave, ...(d.reviews || [])] };
         }
         return d;
       }));
     }
 
-    if (selectedDeal && selectedDeal.id === dealId) {
-      setSelectedDeal(prev => ({
-        ...prev,
-        reviews: [newReview, ...(prev.reviews || [])]
-      }));
-    }
+    setSelectedDeal(prev => {
+      if (!prev || prev.id !== dealId) return prev;
+      return { ...prev, reviews: [reviewToSave, ...(prev.reviews || [])] };
+    });
 
-    showToast('Review saved permanently to Database! ⭐', 'success');
+    showToast('Review published! ⭐', 'success');
 
     if (isFirebaseConfigured()) {
       try {
-        await addReviewToFirestore(dealId, newReview);
+        await addReviewToFirestore(dealId, reviewToSave);
       } catch (err) {
         console.warn('Firestore add review error:', err);
       }
     }
   };
 
-  // Vote Review as Helpful
+  // Toggle Review Helpful (1 vote per user per review)
   const handleVoteHelpful = (dealId, reviewId) => {
+    const alreadyVoted = !!helpfulReviews[reviewId];
+    const delta = alreadyVoted ? -1 : 1;
+
+    setHelpfulReviews(prev => {
+      const updated = { ...prev };
+      if (alreadyVoted) delete updated[reviewId];
+      else updated[reviewId] = true;
+      return updated;
+    });
+
     setDeals(prev => prev.map(d => {
       if (d.id === dealId) {
-        const updatedReviews = (d.reviews || []).map(r => {
-          if (r.id === reviewId) {
-            return { ...r, helpfulCount: (r.helpfulCount || 0) + 1 };
-          }
-          return r;
-        });
+        const updatedReviews = (d.reviews || []).map(r =>
+          r.id === reviewId ? { ...r, helpfulCount: Math.max(0, (r.helpfulCount || 0) + delta) } : r
+        );
         return { ...d, reviews: updatedReviews };
       }
       return d;
     }));
 
-    if (selectedDeal && selectedDeal.id === dealId) {
-      setSelectedDeal(prev => ({
+    setSelectedDeal(prev => {
+      if (!prev || prev.id !== dealId) return prev;
+      return {
         ...prev,
-        reviews: (prev.reviews || []).map(r => {
-          if (r.id === reviewId) {
-            return { ...r, helpfulCount: (r.helpfulCount || 0) + 1 };
-          }
-          return r;
-        })
-      }));
+        reviews: (prev.reviews || []).map(r =>
+          r.id === reviewId ? { ...r, helpfulCount: Math.max(0, (r.helpfulCount || 0) + delta) } : r
+        )
+      };
+    });
+
+    if (!alreadyVoted) {
+      showToast('Marked review as helpful 👍', 'info');
     }
-    showToast('Marked review as helpful 👍', 'info');
   };
 
   // Handle Map Click (Drop Pin)
   const handleMapClick = (coords) => {
     setPickedLocation(coords);
     if (isAddingPinMode) {
-      setIsAddModalOpen(true);
       setIsAddingPinMode(false);
+      setIsAddModalOpen(true);
+      showToast('Pin dropped! Complete your spot details.', 'success');
     }
+  };
+
+  // Reset all filters
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+    setMaxPrice(100);
+    setCityScope('all');
   };
 
   // Base category, price, and search filtered deals
@@ -429,7 +509,7 @@ export default function App() {
   const scopeCounts = useMemo(() => {
     let local = 0;
     let nearby = 0;
-    let all = baseFilteredDeals.length;
+    const all = baseFilteredDeals.length;
     baseFilteredDeals.forEach(d => {
       const dist = getDistanceKm(center.lat, center.lng, d.lat, d.lng);
       if (dist <= 25) local++;
@@ -442,12 +522,10 @@ export default function App() {
   const filteredDeals = useMemo(() => {
     return baseFilteredDeals.filter(deal => {
       if (cityScope === 'local') {
-        const dist = getDistanceKm(center.lat, center.lng, deal.lat, deal.lng);
-        return dist <= 25;
+        return getDistanceKm(center.lat, center.lng, deal.lat, deal.lng) <= 25;
       }
       if (cityScope === 'nearby') {
-        const dist = getDistanceKm(center.lat, center.lng, deal.lat, deal.lng);
-        return dist <= 75;
+        return getDistanceKm(center.lat, center.lng, deal.lat, deal.lng) <= 75;
       }
       return true;
     }).sort((a, b) => {
@@ -477,26 +555,22 @@ export default function App() {
     });
   }, [baseFilteredDeals, cityScope, center, sortBy]);
 
-  // Saved Deals Object List
   const savedDeals = useMemo(() => {
     return deals.filter(d => savedDealIds.includes(d.id));
   }, [deals, savedDealIds]);
 
-  // Theme toggle with localStorage persistence
+  // Cycle theme: light -> dark -> satellite -> light
   const handleToggleTheme = () => {
     setMapTheme(prev => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        localStorage.setItem('findcheap_theme', next);
-      } catch (e) {}
-      return next;
+      if (prev === 'light') return 'dark';
+      if (prev === 'dark') return 'satellite';
+      return 'light';
     });
   };
 
   return (
     <div className={`app-shell ${mapTheme === 'dark' ? 'dark-mode' : ''} ${viewMode === 'grid' ? 'view-grid-mode' : ''}`}>
-      {/* Top Navigation Header */}
-      <Header 
+      <Header
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         selectedCity={selectedCity}
@@ -517,8 +591,7 @@ export default function App() {
         }}
       />
 
-      {/* Category & Filters Bar */}
-      <CategoryBar 
+      <CategoryBar
         selectedCategory={selectedCategory}
         onCategoryChange={setSelectedCategory}
         maxPrice={maxPrice}
@@ -528,53 +601,53 @@ export default function App() {
         totalResultsCount={filteredDeals.length}
       />
 
-      {/* Main View Layout Container */}
       <main className={`main-layout-content view-${viewMode}`}>
-        {/* MAP PANEL */}
         {(viewMode === 'map' || viewMode === 'split') && (
           <div className="map-panel-wrapper">
-            <MapView 
+            <MapView
               deals={filteredDeals}
               selectedDeal={selectedDeal}
+              focusedDeal={hoveredDeal}
               onSelectDeal={setSelectedDeal}
               center={center}
               onMapClick={handleMapClick}
-              isAddingPinMode={isAddingPinMode ? (pickedLocation || center) : null}
-              selectedCategory={selectedCategory}
+              isAddingPinMode={isAddingPinMode}
+              onCancelPinPick={() => {
+                setIsAddingPinMode(false);
+                setIsAddModalOpen(true);
+              }}
               mapTheme={mapTheme}
               userLocation={userLocation}
-              onToggleTheme={handleToggleTheme}
+              onSetMapTheme={setMapTheme}
             />
           </div>
         )}
 
-        {/* LIST / GRID PANEL */}
         {(viewMode === 'grid' || viewMode === 'split') && (
           <div className="deals-panel-wrapper">
             <div className="deals-panel-header">
               <div className="deals-header-top-row">
                 <div>
                   <h2 className="panel-title">
-                    {selectedCategory === 'all' 
-                      ? (cityScope === 'local' 
-                          ? `Spots in ${selectedCity.name.split(',')[0]} & Local (≤25km)` 
-                          : cityScope === 'nearby' 
-                            ? `Spots in Greater ${selectedCity.name.split(',')[0]} Area` 
-                            : `All Canadian Bargains & Gems`) 
+                    {selectedCategory === 'all'
+                      ? (cityScope === 'local'
+                          ? `Spots in ${selectedCity.name.split(',')[0]} (≤25km)`
+                          : cityScope === 'nearby'
+                            ? `Greater ${selectedCity.name.split(',')[0]} Area`
+                            : 'All Canadian Bargains & Gems')
                       : `${CATEGORIES.find(c => c.id === selectedCategory)?.icon} ${CATEGORIES.find(c => c.id === selectedCategory)?.label}`}
                   </h2>
                   <p className="panel-sub">
-                    {cityScope === 'local' 
+                    {cityScope === 'local'
                       ? `Showing ${filteredDeals.length} verified spots within 25km of ${selectedCity.name.split(',')[0]}`
                       : cityScope === 'nearby'
-                        ? `Showing ${filteredDeals.length} spots in GTA & regional driving distance`
-                        : `Showing all ${filteredDeals.length} community verified cheap spots across Canada`}
+                        ? `Showing ${filteredDeals.length} spots within regional driving distance`
+                        : `Showing ${filteredDeals.length} community-verified cheap spots across Canada`}
                   </p>
                 </div>
-                
-                {/* Radius Scope Selector Pills */}
+
                 <div className="city-scope-pills-row">
-                  <button 
+                  <button
                     type="button"
                     className={`scope-pill ${cityScope === 'local' ? 'active' : ''}`}
                     onClick={() => setCityScope('local')}
@@ -582,15 +655,15 @@ export default function App() {
                   >
                     📍 {selectedCity.name.split(',')[0]} ({scopeCounts.local})
                   </button>
-                  <button 
+                  <button
                     type="button"
                     className={`scope-pill ${cityScope === 'nearby' ? 'active' : ''}`}
                     onClick={() => setCityScope('nearby')}
-                    title="Within 75km (regional GTA / Ontario)"
+                    title="Within 75km"
                   >
                     🚗 Regional ({scopeCounts.nearby})
                   </button>
-                  <button 
+                  <button
                     type="button"
                     className={`scope-pill ${cityScope === 'all' ? 'active' : ''}`}
                     onClick={() => setCityScope('all')}
@@ -605,23 +678,36 @@ export default function App() {
             {filteredDeals.length === 0 ? (
               <div className="empty-results-box">
                 <div className="empty-emoji">🔍</div>
-                <h3>No cheap spots found matching your filter</h3>
-                <p>Try clearing your search keyword, adjusting max price, or post a new spot yourself!</p>
-                <button 
-                  className="post-new-spot-btn"
-                  onClick={() => setIsAddModalOpen(true)}
-                >
-                  <Plus className="w-4 h-4 mr-1 inline" />
-                  Post a New Cheap Spot Here
-                </button>
+                <h3>No cheap spots match these filters</h3>
+                <p>Reset your filters to browse all spots, or post a new find yourself.</p>
+                <div className="empty-actions-row">
+                  <button
+                    type="button"
+                    className="reset-filters-btn"
+                    onClick={handleResetFilters}
+                  >
+                    <RotateCcw size={15} />
+                    <span>Reset filters</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="post-new-spot-btn"
+                    onClick={() => setIsAddModalOpen(true)}
+                  >
+                    <Plus size={15} />
+                    <span>Post a New Spot</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="deals-cards-grid">
                 {filteredDeals.map((deal) => (
-                  <ItemCard 
+                  <ItemCard
                     key={deal.id}
                     deal={deal}
+                    isSelected={selectedDeal?.id === deal.id || hoveredDeal?.id === deal.id}
                     onSelectDeal={setSelectedDeal}
+                    onFocusDeal={setHoveredDeal}
                     isSaved={savedDealIds.includes(deal.id)}
                     onToggleSave={handleToggleSave}
                     onUpvote={handleUpvote}
@@ -636,17 +722,18 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Action Button (FAB) on mobile */}
-      <button 
+      <button
+        type="button"
         className="mobile-fab-post"
         onClick={() => setIsAddModalOpen(true)}
+        aria-label="Post a new cheap spot"
       >
-        <Plus className="w-6 h-6" />
+        <Plus size={22} />
       </button>
 
-      {/* Item Detail & Reviews Modal */}
       {selectedDeal && (
-        <ItemDetailModal 
+        <ItemDetailModal
+          key={selectedDeal.id}
           deal={selectedDeal}
           onClose={() => setSelectedDeal(null)}
           isSaved={savedDealIds.includes(selectedDeal.id)}
@@ -656,25 +743,28 @@ export default function App() {
           userVote={userVotes[selectedDeal.id]}
           onAddReview={handleAddReview}
           onVoteHelpful={handleVoteHelpful}
+          helpfulReviews={helpfulReviews}
+          onShowToast={showToast}
         />
       )}
 
-      {/* Add Spot Modal */}
       {isAddModalOpen && (
-        <AddDealModal 
+        <AddDealModal
+          key={pickedLocation ? `${pickedLocation.lat}-${pickedLocation.lng}` : 'new'}
           onClose={() => setIsAddModalOpen(false)}
           onAddDeal={handleAddDeal}
           pickedLocation={pickedLocation}
           onStartPinPick={() => {
             setIsAddModalOpen(false);
+            if (viewMode === 'grid') setViewMode('split');
             setIsAddingPinMode(true);
+            showToast('Click anywhere on the map to place your pin', 'info');
           }}
           onShowToast={showToast}
         />
       )}
 
-      {/* Saved Deals Drawer */}
-      <SavedDrawer 
+      <SavedDrawer
         isOpen={isSavedDrawerOpen}
         onClose={() => setIsSavedDrawerOpen(false)}
         savedDeals={savedDeals}
@@ -682,18 +772,15 @@ export default function App() {
         onRemoveSave={handleToggleSave}
       />
 
-      {/* Firebase User Auth Modal */}
-      <AuthModal 
+      <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
-        currentUser={currentUser}
       />
 
-      {/* Toast Notification */}
-      <Toast 
-        message={toast.message} 
-        type={toast.type} 
-        onClose={() => setToast({ message: '', type: 'success' })} 
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        onClose={clearToast}
       />
     </div>
   );

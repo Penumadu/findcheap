@@ -2800,3 +2800,451 @@ html, body, #root {
 }
 
 
+
+/* =========================================================
+   UI/UX POLISH, SEMANTIC GRIDS, ACCESSIBILITY & LEAFLET PIN-DROP
+   ========================================================= */
+
+/* Accessible keyboard focus rings */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+/* Semantic icon color helpers */
+.icon-primary { color: var(--primary-color); }
+.icon-primary-filled { color: var(--primary-color); fill: var(--primary-color); }
+.icon-emerald { color: var(--accent-emerald); }
+.icon-rose { color: var(--primary-color); }
+.icon-amber { color: var(--accent-amber); }
+.icon-indigo { color: var(--accent-indigo); }
+.location-pin-icon { color: var(--primary-color); flex-shrink: 0; }
+.distance-nav-icon { color: var(--primary-color); flex-shrink: 0; }
+.city-pin-icon { color: var(--primary-color); flex-shrink: 0; margin-right: 0.25rem; }
+.sort-icon { color: var(--text-sub); flex-shrink: 0; margin-right: 0.3rem; }
+.spin-icon { animation: spin360 1s linear infinite; }
+
+@keyframes spin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Header polish */
+.icon-action-relative { position: relative; }
+.view-btn { gap: 0.35rem; }
+.post-deal-btn { gap: 0.35rem; }
+.auth-trigger-btn { color: var(--accent-indigo); }
+
+.user-profile-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem 0.25rem 0.3rem;
+  font-size: 0.8rem;
+}
+
+.user-profile-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-profile-name {
+  font-weight: 700;
+  color: var(--text-main);
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-logout-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 0.15rem;
+  border-radius: 50%;
+  transition: color 0.15s ease;
+}
+
+.user-logout-btn:hover {
+  color: var(--primary-color);
+}
+
+/* Map enhancements */
+.map-badge-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 0.35rem;
+}
+
+.map-badge-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-left: 0.35rem;
+  font-weight: 600;
+}
+
+.type-pill {
+  gap: 0.3rem;
+}
+
+.direct-nav-btn {
+  gap: 0.25rem;
+}
+
+.clean-map-container.pin-drop-cursor .clean-map-frame-wrapper,
+.clean-map-container.pin-drop-cursor .leaflet-container {
+  cursor: crosshair !important;
+}
+
+.map-pin-mode-badge {
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+
+.pin-mode-cancel-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.pin-mode-cancel-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* User GPS Marker */
+.user-gps-marker-wrapper {
+  background: none;
+  border: none;
+}
+
+.user-gps-dot {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.5);
+  margin: 4px;
+}
+
+.user-gps-ring {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.28);
+  animation: radarPulse 2s infinite ease-out;
+}
+
+/* Selected / Hovered Card Sync */
+.item-card.selected {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 2px var(--primary-subtle), var(--card-shadow-hover);
+}
+
+.card-store-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-city-name,
+.card-location-comma {
+  flex-shrink: 0;
+}
+
+/* Empty State Actions */
+.empty-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.reset-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.65rem 1.15rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.reset-filters-btn:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+/* Semantic Modal & Form Grids (replacing missing Tailwind classes) */
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.geocode-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.geocode-row .form-input {
+  flex: 1;
+}
+
+.geocode-feedback {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent-indigo);
+  margin-top: 0.35rem;
+}
+
+.pin-banner-title {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.pin-banner-coords {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dropzone-upload-icon {
+  color: var(--accent-indigo);
+  margin-bottom: 0.5rem;
+}
+
+.dropzone-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.dropzone-browse-link {
+  color: var(--accent-indigo);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dropzone-subtext {
+  font-size: 0.75rem;
+  color: var(--text-sub);
+  margin-top: 0.25rem;
+}
+
+.preset-photos-box {
+  margin-top: 0.75rem;
+}
+
+.preset-photos-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
+.preset-tag-btn.selected {
+  background: var(--primary-light);
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.form-section + .form-section {
+  margin-top: 1rem;
+}
+
+/* Detail Modal Flex Helpers */
+.stars-row,
+.interactive-stars,
+.stars-mini {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.helpful-btn.voted {
+  background: var(--primary-light);
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+/* Saved Drawer & Auth Modal Polish */
+.drawer-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auth-header {
+  text-align: center;
+  margin-bottom: 1rem;
+}
+
+.auth-icon-badge {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 0.75rem;
+  border-radius: 14px;
+  background: var(--primary-light);
+  color: var(--primary-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  color: var(--text-sub);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0.25rem 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.auth-divider span {
+  padding: 0 0.75rem;
+}
+
+.guest-auth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.65rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.guest-auth-btn:hover {
+  border-color: var(--border-color-hover);
+  background: var(--bg-surface);
+}
+
+.auth-footer-toggle {
+  text-align: center;
+  margin-top: 0.25rem;
+}
+
+.auth-switch-link {
+  border: none;
+  background: transparent;
+  color: var(--accent-indigo);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-switch-link:hover {
+  text-decoration: underline;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 768px) {
+  .view-btn-label {
+    display: none;
+  }
+
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .main-layout-content.view-split {
+    flex-direction: column;
+  }
+
+  .main-layout-content.view-split .map-panel-wrapper {
+    width: 100%;
+    height: 44%;
+    min-height: 240px;
+  }
+
+  .main-layout-content.view-split .deals-panel-wrapper {
+    width: 100%;
+    height: 56%;
+  }
+
+  .map-directions-links {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
