@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { CATEGORIES, CITIES } from '../data/initialDeals';
+import { compressImageFile } from '../utils/imageCompress';
 import {
   X, MapPin, Upload, Sparkles, AlertCircle, Search, Loader2
 } from 'lucide-react';
@@ -103,15 +104,16 @@ export default function AddDealModal({
     }
   };
 
-  const handleFileUpload = (files) => {
-    Array.from(files).forEach(file => {
-      if (!file.type.startsWith('image/')) return;
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotos(prev => [...prev, reader.result]);
-      };
-      reader.readAsDataURL(file);
-    });
+  const handleFileUpload = async (files) => {
+    const validFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+    for (const file of validFiles) {
+      try {
+        const compressed = await compressImageFile(file);
+        setPhotos(prev => [...prev, compressed]);
+      } catch {
+        // Ignore unreadable image files
+      }
+    }
   };
 
   const handleAddPresetPhoto = (url) => {

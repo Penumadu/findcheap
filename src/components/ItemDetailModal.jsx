@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { CATEGORIES } from '../data/initialDeals';
+import { compressImageFile } from '../utils/imageCompress';
 import {
   X, Star, ThumbsUp, ThumbsDown, Bookmark, MapPin, Share2,
   CheckCircle2, Camera, Sparkles, MessageSquare
@@ -65,15 +66,16 @@ export default function ItemDetailModal({
     return true;
   });
 
-  const handleReviewPhotoUpload = (e) => {
-    const files = Array.from(e.target.files);
-    files.forEach(file => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setReviewPhotos(prev => [...prev, reader.result]);
-      };
-      reader.readAsDataURL(file);
-    });
+  const handleReviewPhotoUpload = async (e) => {
+    const validFiles = Array.from(e.target.files).filter(f => f.type.startsWith('image/'));
+    for (const file of validFiles) {
+      try {
+        const compressed = await compressImageFile(file, 800, 0.75);
+        setReviewPhotos(prev => [...prev, compressed]);
+      } catch {
+        // Ignore unreadable image files
+      }
+    }
   };
 
   const handleSubmitReview = (e) => {

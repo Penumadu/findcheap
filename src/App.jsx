@@ -609,6 +609,7 @@ export default function App() {
               selectedDeal={selectedDeal}
               focusedDeal={hoveredDeal}
               onSelectDeal={setSelectedDeal}
+              onClearFocus={() => setHoveredDeal(null)}
               center={center}
               onMapClick={handleMapClick}
               isAddingPinMode={isAddingPinMode}

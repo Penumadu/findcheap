@@ -3248,3 +3248,9 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Dark mode native select options */
+.dark-mode select option {
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+}

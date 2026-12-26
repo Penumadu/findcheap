@@ -33,6 +33,7 @@ export default function MapView({
   selectedDeal,
   focusedDeal: externalFocusedDeal,
   onSelectDeal,
+  onClearFocus,
   center,
   onMapClick,
   isAddingPinMode,
@@ -93,13 +94,22 @@ export default function MapView({
     tileLayerRef.current = tileLayer;
     markersLayerRef.current = markersLayer;
 
-    // Ensure proper sizing after flex layout settles
+    // Ensure proper sizing after flex layout settles & when viewMode resizes container
     const resizeTimer = setTimeout(() => {
       map.invalidateSize();
     }, 150);
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
     return () => {
       clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       tileLayerRef.current = null;
@@ -349,7 +359,10 @@ export default function MapView({
             <button
               type="button"
               className="mini-btn-close"
-              onClick={() => setPinFocusedDeal(null)}
+              onClick={() => {
+                setPinFocusedDeal(null);
+                onClearFocus?.();
+              }}
               title="Close preview"
               aria-label="Close preview"
             >
