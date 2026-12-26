@@ -7,12 +7,12 @@ import {
 
 const TILE_LAYERS = {
   light: {
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors'
   },
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors'
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -248,7 +248,7 @@ export default function MapView({
   const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeLocation.storeName ? `${activeLocation.storeName}, ${activeLocation.name}` : `${activeLocation.lat},${activeLocation.lng}`)}`;
 
   return (
-    <div className={`clean-map-container ${isAddingPinMode ? 'pin-drop-cursor' : ''}`}>
+    <div className={`clean-map-container map-theme-${mapTheme} ${isAddingPinMode ? 'pin-drop-cursor' : ''}`}>
       {/* 1. Sleek Floating Top Control Header */}
       <div className="map-floating-header">
         <div className="map-badge-city">

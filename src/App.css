@@ -3254,3 +3254,8 @@ textarea:focus-visible {
   background-color: var(--bg-surface);
   color: var(--text-main);
 }
+
+/* Dark mode OpenStreetMap tile filter (no third-party API key needed) */
+.clean-map-container.map-theme-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%);
+}
